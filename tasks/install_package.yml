@@ -1,0 +1,5 @@
+---
+- name: 'Install modulejail from the configured repositories'
+  ansible.builtin.package:
+    name: "{{ modulejail_package_name }}"
+    state: 'present'

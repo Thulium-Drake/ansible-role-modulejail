@@ -1,0 +1,22 @@
+---
+- name: 'Install git for the source checkout'
+  ansible.builtin.package:
+    name: 'git'
+    state: 'present'
+
+- name: 'Clone the modulejail release tag'
+  ansible.builtin.git:
+    repo: "{{ modulejail_source_repo }}"
+    dest: "{{ modulejail_source_dir }}"
+    version: "{{ modulejail_source_tag }}"
+    depth: 1
+    force: true
+
+- name: 'Install the modulejail script'
+  ansible.builtin.copy:
+    src: "{{ modulejail_source_dir }}/modulejail"
+    dest: "{{ modulejail_binary_path }}"
+    remote_src: true
+    owner: 'root'
+    group: 'root'
+    mode: '0755'

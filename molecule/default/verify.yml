@@ -1,0 +1,38 @@
+---
+- name: 'Verify'
+  hosts: 'all'
+  tasks:
+    - name: 'Check that the modulejail script is installed'
+      ansible.builtin.stat:
+        path: '/usr/local/bin/modulejail'
+      register: 'modulejail_verify_binary'
+
+    - name: 'Check the whitelist and the helper'
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - '/etc/modulejail/whitelist.conf'
+        - '/usr/local/bin/modulejail-blocked'
+      register: 'modulejail_verify_files'
+
+    - name: 'Read the rendered whitelist'
+      ansible.builtin.slurp:
+        src: '/etc/modulejail/whitelist.conf'
+      register: 'modulejail_verify_whitelist'
+
+    - name: 'Ask modulejail for its version'
+      ansible.builtin.command:
+        argv: ['/usr/local/bin/modulejail', '--version']
+      register: 'modulejail_verify_version'
+      changed_when: false
+
+    - name: 'Assert the role did what it says'
+      ansible.builtin.assert:
+        that:
+          - modulejail_verify_binary.stat.executable
+          - modulejail_verify_files.results | selectattr('stat.exists') | list | length == 2
+          - "'my_module' in (modulejail_verify_whitelist.content | b64decode)"
+          - "'other_module' in (modulejail_verify_whitelist.content | b64decode)"
+          - modulejail_verify_version.rc == 0
+        fail_msg: 'The role left the host without a working modulejail or an incomplete whitelist'
+        quiet: true

@@ -1,0 +1,14 @@
+---
+- name: 'Converge'
+  hosts: 'all'
+  tasks:
+    - name: 'Run role'
+      ansible.builtin.import_role:
+        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') | basename }}"
+      vars:
+        # The role targets a capable host: a module tree for the running kernel
+        # and an initramfs builder. Run this scenario on a VM, not a container.
+        modulejail_install_method: 'source'
+        modulejail_whitelist:
+          - 'my_module'
+          - 'other-module'

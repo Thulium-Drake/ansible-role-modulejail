@@ -1,0 +1,33 @@
+---
+# Installation ---------------------------------------------------------------
+#
+# 'package' uses the repositories already configured on the host
+# 'source' clones the release tag and installs the script under /usr/local.
+modulejail_install_method: 'package'
+
+modulejail_package_name: 'modulejail'
+
+modulejail_version: '1.6.4'
+modulejail_source_repo: 'https://github.com/jnuyens/modulejail.git'
+modulejail_source_tag: "v{{ modulejail_version }}"
+modulejail_source_dir: '/usr/local/src/modulejail'
+modulejail_binary_path: '/usr/local/bin/modulejail'
+
+# Configuration --------------------------------------------------------------
+modulejail_profile: 'conservative'
+
+# Kept in addition to the loaded set and the baseline.
+modulejail_whitelist: []
+
+# Blocked-load visibility ----------------------------------------------------
+#
+modulejail_warn_only: false
+# The role parses this summary; set to '' to skip it.
+modulejail_output_format: 'json'
+modulejail_quiet: true
+modulejail_no_update_check: true
+
+# Run ------------------------------------------------------------------------
+modulejail_install_report_helper: true
+# Snapshot written by modulejail-blocked on every run, for monitoring agents.
+modulejail_blocked_json_path: '/var/lib/modulejail/blocked.json'

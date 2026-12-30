@@ -1,0 +1,14 @@
+# ModuleJail module whitelist
+#
+# Managed by Ansible (role 'modulejail') - manual edits are overwritten.
+#
+# One module per line, [a-zA-Z0-9_-]+; blank lines and '#' comments are allowed.
+# Entries are kept in addition to the loaded set and the
+# '{{ modulejail_profile }}' baseline. Regenerate with:
+#   {{ modulejail_generate_argv | join(' ') }}
+{% if modulejail_whitelist | length > 0 %}
+
+{% for modulejail_module in modulejail_whitelist | map('trim') | map('regex_replace', '-', '_') | select | sort | unique %}
+{{ modulejail_module }}
+{% endfor %}
+{% endif %}

@@ -1,0 +1,5 @@
+---
+# molecule/default/molecule.yml runs yamllint against this file; it is a
+# yamllint configuration, not a playbook, so ansible-lint must skip it.
+exclude_paths:
+  - 'molecule/default/yamllint.yml'

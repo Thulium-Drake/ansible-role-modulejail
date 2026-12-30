@@ -1,0 +1,99 @@
+#!/bin/sh
+# modulejail-blocked - explain recent blocked kernel-module load attempts.
+#
+# Managed by Ansible (role 'modulejail') - manual edits are overwritten.
+#
+# Usage: modulejail-blocked [SINCE]    # journalctl --since expression, default -1h
+#
+# Each run also writes a JSON snapshot for monitoring agents to
+# {{ modulejail_blocked_json_path }}: a timestamp and the blocked module names.
+set -eu
+
+since="${1:--1h}"
+tag='modulejail'
+whitelist='/etc/modulejail/whitelist.conf'
+json_file='{{ modulejail_blocked_json_path }}'
+
+if ! command -v journalctl >/dev/null 2>&1; then
+    echo "modulejail-blocked: journalctl not found: this host has no systemd journal" >&2
+    exit 1
+fi
+
+workdir=$(mktemp -d "${TMPDIR:-/tmp}/modulejail-blocked.XXXXXX") || {
+    echo "modulejail-blocked: cannot create temporary work directory" >&2
+    exit 1
+}
+json_tmp=''
+cleanup() {
+    rm -rf "${workdir}"
+    if [ -n "${json_tmp}" ]; then rm -f "${json_tmp}"; fi
+    return 0
+}
+trap cleanup EXIT INT HUP TERM
+
+echo "== blocked module loads since ${since} =="
+journalctl --quiet --no-pager --since "${since}" -t "${tag}" -o short-iso || true
+
+modules=$(journalctl --quiet --no-pager --since "${since}" -t "${tag}" -o cat 2>/dev/null \
+    | sed -n -e 's/.*would-block: \([A-Za-z0-9_-]*\).*/\1/p' \
+             -e 's/.*blocked: \([A-Za-z0-9_-]*\).*/\1/p' \
+    | sort -u || true)
+
+json_items="${workdir}/items"
+: > "${json_items}"
+
+if [ -n "${modules}" ]; then
+    echo
+    echo "== owning package =="
+fi
+
+for module in ${modules}; do
+    path=$(modinfo -F filename "${module}" 2>/dev/null || true)
+    if [ -z "${path}" ]; then
+        printf '%-24s %s\n' "${module}" 'no .ko for this kernel (built in or absent)'
+    else
+        owner=''
+        if command -v dpkg-query >/dev/null 2>&1; then
+            owner=$(dpkg-query -S "${path}" 2>/dev/null | sed -e 's/:.*//' | head -n 1 || true)
+        elif command -v rpm >/dev/null 2>&1; then
+            owner=$(rpm -qf --qf '%{NAME}' "${path}" 2>/dev/null || true)
+        fi
+        printf '%-24s %s\n' "${module}" "${owner:-unknown} (${path})"
+    fi
+    printf '    "%s"\n' "${module}" >> "${json_items}"
+done
+
+json_dir=$(dirname "${json_file}")
+if mkdir -p "${json_dir}" 2>/dev/null && json_tmp=$(mktemp "${json_dir}/.modulejail-blocked.XXXXXX" 2>/dev/null); then
+    {
+        printf '{\n'
+        printf '  "timestamp": "%s",\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+        printf '  "mode": "%s",\n' '{{ "permissive" if modulejail_warn_only | bool else "enforcing" }}'
+        if [ -s "${json_items}" ]; then
+            printf '  "blocked_modules": [\n'
+            sed -e '$!s/$/,/' "${json_items}"
+            printf '  ]\n'
+        else
+            printf '  "blocked_modules": []\n'
+        fi
+        printf '}\n'
+    } > "${json_tmp}"
+    chmod 0644 "${json_tmp}"
+    mv "${json_tmp}" "${json_file}"
+    json_tmp=''
+else
+    echo "modulejail-blocked: cannot write ${json_file}; JSON snapshot skipped" >&2
+fi
+
+if [ -z "${modules}" ]; then
+    exit 0
+fi
+
+cat <<EOF
+
+== what to do ==
+Keep a module: add it to ${whitelist}, then re-run
+  {{ modulejail_generate_argv | join(' ') }}
+Load it once, without touching the blacklist:
+  modprobe <module>
+EOF

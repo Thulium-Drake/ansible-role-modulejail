@@ -1,0 +1,51 @@
+---
+- name: 'Validate the installation settings'
+  ansible.builtin.assert:
+    that:
+      - modulejail_install_method in modulejail_supported_install_methods
+      - modulejail_install_method == 'package' or modulejail_version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
+    fail_msg: >-
+      modulejail_install_method must be one of
+      {{ modulejail_supported_install_methods | join(', ') }}, and 'source'
+      needs a bare version number such as '1.6.4' in modulejail_version (the
+      release tag is built from it).
+    quiet: true
+
+- name: 'Validate the whitelist setting'
+  ansible.builtin.assert:
+    that:
+      - modulejail_profile != 'none' or modulejail_whitelist | length > 0
+      - modulejail_whitelist | type_debug == 'list'
+    fail_msg: >-
+      -p none zeroes the built-in baseline, so it needs entries in
+      modulejail_whitelist. modulejail_whitelist must also be a list - a quoted
+      string would be read one character at a time.
+    quiet: true
+
+- name: 'Assemble the modulejail argument list'
+  ansible.builtin.set_fact:
+    modulejail_generate_argv: >-
+      {{ [modulejail_binary, '-p', modulejail_profile,
+          '-o', '/etc/modprobe.d/modulejail-blacklist.conf', '--verbose-logging']
+      + ['--whitelist-file', '/etc/modulejail/whitelist.conf']
+      + (['--warn-only'] if modulejail_warn_only | bool else ['-f'])
+      + (['--output-format', modulejail_output_format] if modulejail_output_format | length > 0 else [])
+      + (['--quiet'] if modulejail_quiet | bool else [])
+      + ['--install-initramfs-hook'] }}
+    modulejail_generate_env: >-
+      {{ {'MODULEJAIL_NO_UPDATE_CHECK': '1'} if modulejail_no_update_check | bool else {} }}
+
+- name: 'Install modulejail'
+  ansible.builtin.include_tasks: "install_{{ modulejail_install_method }}.yml"
+
+- name: 'Render the whitelist and generate the blacklist'
+  ansible.builtin.include_tasks: 'generate.yml'
+
+- name: 'Install the blocked-module report helper'
+  ansible.builtin.template:
+    src: 'modulejail-blocked.sh.j2'
+    dest: '/usr/local/bin/modulejail-blocked'
+    owner: 'root'
+    group: 'root'
+    mode: '0755'
+  when: modulejail_install_report_helper | bool

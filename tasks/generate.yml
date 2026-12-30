@@ -1,0 +1,41 @@
+---
+- name: 'Create the modulejail configuration directory'
+  ansible.builtin.file:
+    path: '/etc/modulejail'
+    state: 'directory'
+    owner: 'root'
+    group: 'root'
+    mode: '0755'
+
+- name: 'Render the module whitelist'
+  ansible.builtin.template:
+    src: "whitelist.conf.j2"
+    dest: '/etc/modulejail/whitelist.conf'
+    owner: 'root'
+    group: 'root'
+    mode: '0600'
+
+# A command, not a template: modulejail writes the file atomically and the
+# output is deterministic, so an unchanged host reports ok.
+
+- name: 'Generate the kernel-module blacklist'
+  ansible.builtin.command:
+    argv: "{{ modulejail_generate_argv }}"
+  environment: "{{ modulejail_generate_env }}"
+  register: 'modulejail_generate_result'
+  changed_when: false
+
+- name: 'Read the modulejail run summary'
+  ansible.builtin.set_fact:
+    modulejail_summary: "{{ modulejail_generate_result.stdout_lines[0] | from_json }}"
+  when: modulejail_output_format | length > 0
+
+- name: 'Report the modulejail run summary'
+  ansible.builtin.debug:
+    msg: >-
+      {{ modulejail_summary.modules_blacklisted }} of
+      {{ modulejail_summary.modules_available }} modules blacklisted on kernel
+      {{ modulejail_summary.kernel_version }} (profile
+      {{ modulejail_summary.profile }}, fingerprint
+      {{ modulejail_summary.fingerprint }})
+  when: modulejail_output_format | length > 0

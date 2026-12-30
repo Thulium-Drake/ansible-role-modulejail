@@ -1,0 +1,7 @@
+---
+modulejail_binary: >-
+  {{ '/usr/bin/modulejail' if modulejail_install_method == 'package' else modulejail_binary_path }}
+
+modulejail_supported_install_methods:
+  - 'package'
+  - 'source'
